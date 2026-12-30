@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: raja-rani-thirudan-police-3d
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: CLIENT_ORIGIN
+        value: "*"
