@@ -64,6 +64,7 @@ export interface TabletopSceneProps {
   fallbackSeatCount?: number;
   localPlayerId?: string | null;
   localSkinTone?: string;
+  localShirtColor?: string;
   shufflerPlayerId?: string | null;
   rajaPlayerId?: string | null;
   policePlayerId?: string | null;
@@ -624,7 +625,7 @@ function ShotTracerEffect({
 
     const sp = getSeatPose(shooter.seatIndex, totalSeats);
     const tp = getSeatPose(target.seatIndex, totalSeats);
-    startVec.set(sp.x * 0.85, 1.32, sp.z * 0.85);
+    startVec.set(sp.x * 0.85, 1.36, sp.z * 0.85);
     endVec.set(tp.x, 1.2, tp.z);
     dirVec.subVectors(endVec, startVec);
     const len = dirVec.length();
@@ -693,6 +694,7 @@ function TabletopWorld({
   fallbackSeatCount = 4,
   localPlayerId,
   localSkinTone = '#C68642',
+  localShirtColor = '#1D4ED8',
   shufflerPlayerId,
   policePlayerId,
   policeTargetPlayerId,
@@ -883,7 +885,12 @@ function TabletopWorld({
         acceleration={localAcceleration}
         liveShakeRef={liveShakeRef}
       />
-      <PoliceRevolverRig visible={showForegroundRevolver} lastShotAt={lastShotAt} />
+      <PoliceRevolverRig
+        visible={showForegroundRevolver}
+        lastShotAt={lastShotAt}
+        skinTone={localSkinTone}
+        shirtColor={localShirtColor}
+      />
       <ShotTracerEffect
         lastShotAt={lastShotAt}
         players={players}

@@ -64,8 +64,11 @@ export class GameStateMachine {
     room.state.rajaPlayerId = null;
     room.state.policePlayerId = null;
 
-    const shufflerIdx = (room.state.currentRound - 1) % players.length;
-    const shuffler = players[shufflerIdx];
+    // Rotate shuffler across connected players so a disconnected phone never freezes the round
+    const connectedPlayers = players.filter((p) => p.isConnected);
+    const pool = connectedPlayers.length > 0 ? connectedPlayers : players;
+    const shufflerIdx = (room.state.currentRound - 1) % pool.length;
+    const shuffler = pool[shufflerIdx];
     room.state.shufflerPlayerId = shuffler.id;
 
     // Reset per-player round flags
@@ -225,6 +228,13 @@ export class GameStateMachine {
     playerId: string,
     stage: number,
   ): { ok: boolean; error?: string; reveal?: PrivateChitReveal } {
+    if (
+      room.state.phase !== 'UNFOLDING' &&
+      room.state.phase !== 'RAJA_REVEAL' &&
+      room.state.phase !== 'INVESTIGATION'
+    ) {
+      return { ok: false, error: 'Cannot unfold chits in this phase.' };
+    }
     const player = room.state.players.find((p) => p.id === playerId);
     const chitId = room.playerChitMap.get(playerId);
     const roleId = room.playerRoleMap.get(playerId);

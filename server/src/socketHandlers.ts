@@ -13,6 +13,8 @@ import type { RoomManager, ServerRoom } from './roomManager.js';
 type GameIO = Server<ClientToServerEvents, ServerToClientEvents>;
 type GameSocket = Socket<ClientToServerEvents, ServerToClientEvents>;
 
+const VALID_EMOTES = new Set(['innocent', 'sweat', 'smirk', 'laugh', 'point']);
+
 export function registerSocketHandlers(
   io: GameIO,
   roomManager: RoomManager,
@@ -85,7 +87,10 @@ export function registerSocketHandlers(
     socket.on('room:setReady', (isReady, ack) => {
       const ctx = roomManager.getRoomBySocket(socket.id);
       if (!ctx) return ack?.({ ok: false, error: 'Not in a room.' });
-      ctx.player.isReady = isReady;
+      if (ctx.room.state.phase !== 'LOBBY') {
+        return ack?.({ ok: false, error: 'Can only toggle ready in lobby.' });
+      }
+      ctx.player.isReady = Boolean(isReady);
       ctx.room.state.updatedAt = Date.now();
       emitRoomState(ctx.room);
       ack?.({ ok: true });
@@ -104,6 +109,9 @@ export function registerSocketHandlers(
       if (!ctx) return ack?.({ ok: false, error: 'Not in a room.' });
       if (!ctx.player.isHost) {
         return ack?.({ ok: false, error: 'Only the host can change room settings.' });
+      }
+      if (ctx.room.state.phase !== 'LOBBY') {
+        return ack?.({ ok: false, error: 'Settings can only be changed in the lobby.' });
       }
       if (payload.sessionPace === 'normal' || payload.sessionPace === 'fast') {
         ctx.room.state.settings.sessionPace = payload.sessionPace;
@@ -163,6 +171,7 @@ export function registerSocketHandlers(
     socket.on('game:shakeUpdate', (payload) => {
       const ctx = roomManager.getRoomBySocket(socket.id);
       if (!ctx) return;
+      if (ctx.room.state.phase !== 'SHUFFLING') return;
       if (ctx.room.state.shufflerPlayerId !== ctx.player.id) return;
 
       const shake = {
@@ -192,6 +201,7 @@ export function registerSocketHandlers(
     socket.on('game:syncChits', (payload) => {
       const ctx = roomManager.getRoomBySocket(socket.id);
       if (!ctx) return;
+      if (ctx.room.state.phase !== 'SCATTERING') return;
       if (ctx.room.state.shufflerPlayerId !== ctx.player.id) return;
       const prevPhase = ctx.room.state.phase;
       gsm.applyChitTransforms(ctx.room, payload);
@@ -237,6 +247,8 @@ export function registerSocketHandlers(
     socket.on('game:emote', (payload) => {
       const ctx = roomManager.getRoomBySocket(socket.id);
       if (!ctx) return;
+      if (ctx.room.state.phase !== 'INVESTIGATION') return;
+      if (!VALID_EMOTES.has(payload?.emote)) return;
       ctx.player.activeEmote = {
         playerId: ctx.player.id,
         emote: payload.emote,
@@ -249,6 +261,7 @@ export function registerSocketHandlers(
     socket.on('game:policeTarget', (targetPlayerId) => {
       const ctx = roomManager.getRoomBySocket(socket.id);
       if (!ctx) return;
+      if (ctx.room.state.phase !== 'INVESTIGATION') return;
       if (ctx.room.state.policePlayerId !== ctx.player.id) return;
       ctx.room.state.policeTargetPlayerId = targetPlayerId;
       emitRoomState(ctx.room);
@@ -320,6 +333,7 @@ export function registerSocketHandlers(
       if (!ctx.player.isHost) {
         return ack?.({ ok: false, error: 'Only the host can restart.' });
       }
+      bots.clearRoom(ctx.room.state.code);
       gsm.restartToLobby(ctx.room);
       emitRoomState(ctx.room);
       ack?.({ ok: true });

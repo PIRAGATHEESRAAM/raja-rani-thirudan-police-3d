@@ -1118,12 +1118,29 @@ export function RiggedAvatar({
       </group>
       )}
 
-      {/* Right-hand-mounted Sculpted Revolver */}
+      {/* Right-hand-mounted Sculpted Revolver with Gripping Hand */}
       {!ghost && (
       <group ref={handRAttachRef}>
         {animationState === 'aim' && (
-          <group position={[0, 0.08, 0.11]} rotation={[0, Math.PI, 0]}>
-            <RevolverMesh scale={0.78} />
+          <group position={[0, 0.088, 0.12]} rotation={[0, Math.PI, 0]}>
+            <group scale={0.76}>
+              <RevolverMesh />
+              {/* Sculpted gripping hand wrapping the walnut handle (no floating gun!) */}
+              <mesh position={[0.014, -0.11, 0.13]} rotation={[0.38, 0, 0]} scale={[1.05, 1.08, 1.15]}>
+                <sphereGeometry args={[0.06, 12, 10]} />
+                <meshStandardMaterial color={config.skinTone || '#C68642'} roughness={0.62} />
+              </mesh>
+              {[-0.086, -0.122, -0.156].map((y, i) => (
+                <mesh key={i} position={[0, y, 0.082 + i * 0.013]} rotation={[0.3, 0, Math.PI / 2]}>
+                  <capsuleGeometry args={[0.017, 0.066, 4, 8]} />
+                  <meshStandardMaterial color={config.skinTone || '#C68642'} roughness={0.6} />
+                </mesh>
+              ))}
+              <mesh position={[0.036, -0.052, 0.04]} rotation={[Math.PI / 2 + 0.1, 0, -0.1]}>
+                <capsuleGeometry args={[0.014, 0.062, 4, 8]} />
+                <meshStandardMaterial color={config.skinTone || '#C68642'} roughness={0.6} />
+              </mesh>
+            </group>
           </group>
         )}
       </group>

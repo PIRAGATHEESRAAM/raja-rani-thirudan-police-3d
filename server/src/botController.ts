@@ -120,13 +120,24 @@ export class BotController {
       return;
     }
 
+    // Prune stale scheduledFlags from earlier rounds to avoid unbounded growth in endless sessions
+    for (const k of [...this.scheduledFlags]) {
+      if (k.startsWith(`${code}:`)) {
+        const parts = k.split(':');
+        const flagRound = Number(parts[1]);
+        if (!Number.isNaN(flagRound) && flagRound < round) {
+          this.scheduledFlags.delete(k);
+        }
+      }
+    }
+
     const flag = this.key(code, phase, round);
 
     if (phase === 'SHUFFLING') {
       const shuffler = room.state.players.find(
         (p) => p.id === room.state.shufflerPlayerId,
       );
-      if (shuffler?.isBot && !this.scheduledFlags.has(flag)) {
+      if (shuffler && (shuffler.isBot || !shuffler.isConnected) && !this.scheduledFlags.has(flag)) {
         this.scheduledFlags.add(flag);
         this.runBotShuffle(room, shuffler.id);
       }
@@ -151,15 +162,24 @@ export class BotController {
       return;
     }
 
-    if (phase === 'UNFOLDING' && !this.scheduledFlags.has(flag)) {
-      this.scheduledFlags.add(flag);
-      this.runBotClaimsAndUnfolds(room);
+    if (phase === 'UNFOLDING') {
+      // Auto-complete claims/unfolds for bots AND disconnected human players so rounds never deadlock!
+      const pendingAuto = room.state.players.filter(
+        (p) => (p.isBot || !p.isConnected) && !p.hasUnfolded,
+      );
+      for (const autoP of pendingAuto) {
+        const autoFlag = this.key(code, `AUTO_UNFOLD_${autoP.id}`, round);
+        if (!this.scheduledFlags.has(autoFlag)) {
+          this.scheduledFlags.add(autoFlag);
+          this.runSingleAutoClaimAndUnfold(room, autoP.id, 650 + autoP.seatIndex * 280);
+        }
+      }
       return;
     }
 
-    if (phase === 'RAJA_REVEAL' && !this.scheduledFlags.has(flag)) {
+    if (phase === 'RAJA_REVEAL') {
       const raja = room.state.players.find((p) => p.id === room.state.rajaPlayerId);
-      if (raja?.isBot) {
+      if (raja && (raja.isBot || !raja.isConnected) && !this.scheduledFlags.has(flag)) {
         this.scheduledFlags.add(flag);
         this.schedule(code, this.pace(room, 2000), () => {
           if (room.state.phase !== 'RAJA_REVEAL') return;
@@ -173,12 +193,19 @@ export class BotController {
       return;
     }
 
-    if (phase === 'INVESTIGATION' && !this.scheduledFlags.has(flag)) {
-      this.scheduledFlags.add(flag);
-      this.runBotInvestigationEmotes(room);
-
+    if (phase === 'INVESTIGATION') {
+      if (!this.scheduledFlags.has(flag)) {
+        this.scheduledFlags.add(flag);
+        this.runBotInvestigationEmotes(room);
+      }
       const police = room.state.players.find((p) => p.id === room.state.policePlayerId);
-      if (police?.isBot) {
+      const shootFlag = this.key(code, 'AUTO_POLICE_SHOOT', round);
+      if (
+        police &&
+        (police.isBot || !police.isConnected) &&
+        !this.scheduledFlags.has(shootFlag)
+      ) {
+        this.scheduledFlags.add(shootFlag);
         this.runBotPoliceDecision(room, police.id);
       }
       return;
@@ -246,27 +273,36 @@ export class BotController {
     });
   }
 
-  private runBotClaimsAndUnfolds(room: ServerRoom): void {
+  private runSingleAutoClaimAndUnfold(
+    room: ServerRoom,
+    playerId: string,
+    delayMs: number,
+  ): void {
     const code = room.state.code;
-    const bots = room.state.players.filter((p) => p.isBot);
+    this.schedule(code, delayMs, () => {
+      const target = room.state.players.find((p) => p.id === playerId);
+      if (!target || target.hasUnfolded) return;
+      if (room.state.phase !== 'UNFOLDING' && room.state.phase !== 'RAJA_REVEAL') return;
 
-    bots.forEach((bot, idx) => {
-      this.schedule(code, 650 + idx * 400, () => {
-        if (room.state.phase !== 'UNFOLDING' || bot.hasClaimedChit) return;
+      if (!target.hasClaimedChit) {
+        if (room.state.phase !== 'UNFOLDING') return;
         const available = room.state.chits.filter((c) => !c.claimedByPlayerId);
         if (available.length === 0) return;
-
         const pick = available[Math.floor(Math.random() * available.length)];
-        const claimRes = this.gsm.claimChit(room, bot.id, pick.id);
+        const claimRes = this.gsm.claimChit(room, target.id, pick.id);
         if (!claimRes.ok) return;
         this.emitState(room);
+      }
 
-        [1, 2, 3].forEach((stage, sIdx) => {
+      const startStage = Math.max(1, target.unfoldStage + 1);
+      [startStage, startStage + 1, startStage + 2]
+        .filter((s) => s <= 3)
+        .forEach((stage, sIdx) => {
           this.schedule(code, (sIdx + 1) * 380, () => {
             if (room.state.phase !== 'UNFOLDING' && room.state.phase !== 'RAJA_REVEAL') {
               return;
             }
-            const res = this.gsm.unfoldChit(room, bot.id, stage);
+            const res = this.gsm.unfoldChit(room, target.id, stage);
             if (res.ok) {
               this.emitState(room);
               if (room.state.phase === 'RAJA_REVEAL') {
@@ -275,7 +311,6 @@ export class BotController {
             }
           });
         });
-      });
     });
   }
 
@@ -303,9 +338,11 @@ export class BotController {
 
   private runBotPoliceDecision(room: ServerRoom, policeId: string): void {
     const code = room.state.code;
-    const suspects = room.state.players.filter(
+    const allValid = room.state.players.filter(
       (p) => p.id !== policeId && p.id !== room.state.rajaPlayerId,
     );
+    const connectedValid = allValid.filter((p) => p.isConnected);
+    const suspects = connectedValid.length > 0 ? connectedValid : allValid;
     if (suspects.length === 0) return;
 
     // Dramatic aim sweep across suspects

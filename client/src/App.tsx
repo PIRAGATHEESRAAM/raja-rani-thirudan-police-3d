@@ -191,6 +191,15 @@ export default function App() {
           setShowUnfoldOverlay(false);
           setIsHandsOpening(false);
           setShowdownElapsed(0);
+          setCrosshairTargetId(null);
+          setRemoteShake(null);
+          if (
+            nextRoom.phase === 'SHUFFLING' &&
+            localPlayerIdRef.current &&
+            nextRoom.shufflerPlayerId === localPlayerIdRef.current
+          ) {
+            setViewMode('pov');
+          }
         } else if (prev && prev.phase !== 'LOBBY' && nextRoom.phase === 'LOBBY') {
           setViewMode('overview');
           setPreviewSeatOverride(null);
@@ -671,6 +680,13 @@ export default function App() {
       setLocalPlayerId(null);
       setPrivateChit(null);
       setShowUnfoldOverlay(false);
+      setShowScorePeek(false);
+      setChatOpen(false);
+      setUnreadChat(0);
+      setCrosshairTargetId(null);
+      setRemoteShake(null);
+      setIsHandsOpening(false);
+      setShowdownElapsed(0);
       setViewMode('overview');
       setPreviewSeatOverride(null);
       setErrorMsg(null);
@@ -694,6 +710,7 @@ export default function App() {
           fallbackSeatCount={room ? room.settings.maxPlayers : seatCount}
           localPlayerId={localPlayerId}
           localSkinTone={avatar.skinTone}
+          localShirtColor={avatar.shirtColor}
           shufflerPlayerId={room?.shufflerPlayerId}
           rajaPlayerId={room?.rajaPlayerId}
           policePlayerId={room?.policePlayerId}
