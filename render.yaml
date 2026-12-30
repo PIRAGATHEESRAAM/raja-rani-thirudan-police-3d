@@ -2,6 +2,7 @@ services:
   - type: web
     name: raja-rani-thirudan-police-3d
     runtime: docker
+    region: singapore
     plan: free
     healthCheckPath: /health
     autoDeploy: true
